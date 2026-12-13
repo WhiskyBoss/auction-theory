@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>拍賣理論實驗室 Auction Theory Lab</title>
+<style>
+:root{--bg:#171310;--panel:#221c16;--panel2:#2b231b;--ink:#f3ead9;--mut:#bda98c;--acc:#e8b44a;--up:#4fc38a;--dn:#e06c5a;--blue:#6aa8e8;--line:#453828}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;background:radial-gradient(120% 90% at 50% 0,#33261a,var(--bg));color:var(--ink);line-height:1.55}
+header,main,footer{max-width:1100px;margin:auto;padding:14px}
+h1{font-size:1.55rem;margin:.2em 0}h2{font-size:1.1rem;margin:.2em 0 .5em;color:var(--acc)}
+.sub{color:var(--mut);margin:0}.grid{display:grid;gap:12px}
+@media(min-width:880px){.grid{grid-template-columns:1fr 1fr}.wide{grid-column:1/-1}}
+section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0}
+canvas{width:100%;height:auto;background:#120e0a;border-radius:10px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:8px 0}
+button.act{background:var(--acc);color:#241a05;border:0;border-radius:9px;padding:10px 16px;font-weight:800;cursor:pointer;font-size:1rem}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:9px 13px;cursor:pointer}
+button.tab{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:8px 14px;cursor:pointer}
+button.tab.on{background:var(--acc);color:#241a05;font-weight:800}
+select,input[type=number]{background:#120e0a;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px;font-size:1rem;max-width:130px}
+input[type=range]{width:170px;accent-color:var(--acc)}
+table{width:100%;border-collapse:collapse;font-size:.92rem;font-variant-numeric:tabular-nums}
+td,th{padding:5px 6px;border-bottom:1px solid var(--line);text-align:right}th{color:var(--mut)}
+td:first-child,th:first-child{text-align:left}
+.big{font-size:2.3rem;font-weight:900;color:var(--acc);line-height:1.15}
+.mut{color:var(--mut)}.up{color:var(--up)}.dn{color:var(--dn)}
+.log{background:#120e0a;border-radius:10px;padding:10px 14px;max-height:240px;overflow:auto;font-size:.92rem}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.kpi div{background:var(--panel2);border-radius:10px;padding:10px}.kpi b{display:block;font-size:1.2rem}
+footer{color:var(--mut);font-size:.85rem}
+</style>
+</head>
+<body>
+<header>
+<h1>🔨 拍賣理論實驗室</h1>
+<p class="sub">四種經典拍賣格式親手玩，再用大量模擬驗證「收益等價定理」與「贏家詛咒」。你的私人價值只有你知道，AI 競標者的價值來自均勻分佈 U[0, 100]。</p>
+</header>
+<main class="grid">
+<section class="wide">
+<h2>1. 單場拍賣：你 vs AI</h2>
+<div class="row" id="formatTabs">
+<button class="tab on" data-fmt="english">🇬🇧 英式 English（升價）</button>
+<button class="tab" data-fmt="dutch">🇳🇱 荷式 Dutch（降價時鐘）</button>
+<button class="tab" data-fmt="first">✉️ 第一價格密封 First-Price</button>
+<button class="tab" data-fmt="vickrey">✉️ 第二價格 Vickrey</button>
+</div>
+<p class="mut" id="fmtDesc"></p>
+<div class="row">
+<label>AI 競標者 <input type="range" id="aiRange" min="1" max="9" value="4"> <b id="aiVal">4</b> 人</label>
+<button class="ghost" id="newRoundBtn">🎲 新的一局（重抽價值）</button>
+</div>
+<div class="kpi">
+<div><span class="mut">你的私人價值</span><b id="myValue">—</b></div>
+<div><span class="mut">目前價格 / 時鐘</span><b id="curPrice">—</b></div>
+<div><span class="mut">狀態</span><b id="roundState" style="font-size:1rem">—</b></div>
+</div>
+<div class="row" id="bidRow">
+<label id="bidLabel">你的出價 <input type="number" id="bidIn" min="0" max="200" step="1"></label>
+<button class="act" id="bidBtn">出價</button>
+<button class="ghost" id="passBtn">放棄 / 退出</button>
+<span class="mut" id="bidHint"></span>
+</div>
+<div class="log" id="roundLog"></div>
+<div id="roundResult"></div>
+</section>
+
+<section class="wide">
+<h2>2. 收益等價實驗 Revenue Equivalence</h2>
+<p class="mut">理論：價值獨立同分佈 U[0,1]、風險中立時，四種格式的期望賣家收益相同，都等於次高價值的期望值 (n−1)/(n+1)。跑大量模擬驗證看看（AI 在第一價格/荷式會理性「壓價」b = v·(n−1)/n，英式/第二價格則誠實出價）。</p>
+<div class="row">
+<label>競標者總數 <input type="number" id="expN" value="5" min="2" max="20"></label>
+<label>每種格式模擬場次
+<select id="expTrials"><option value="1000">1,000</option><option value="5000" selected>5,000</option><option value="20000">20,000</option></select></label>
+<button class="act" id="expBtn">▶ 跑實驗</button>
+</div>
+<div id="expOut"><p class="mut">尚未執行。</p></div>
+<canvas id="revCanvas" width="760" height="320"></canvas>
+</section>
+
+<section>
+<h2>3. 贏家詛咒 Winner's Curse</h2>
+<p class="mut">共同價值拍賣（例如油田開採權）：物品真實價值 V 對所有人相同，但每人只看到帶噪聲的估計訊號。出價最高者往往是高估最嚴重的人——「贏了反而虧錢」。理性做法是依訊號打折壓價。</p>
+<div class="row">
+<label>競標者 <input type="number" id="wcN" value="6" min="2" max="20"></label>
+<label>訊號噪聲 ±<input type="number" id="wcNoise" value="30" min="1" max="90"></label>
+<button class="act" id="wcBtn">▶ 模擬 5,000 場</button>
+</div>
+<div id="wcOut"><p class="mut">尚未執行。</p></div>
+<canvas id="wcCanvas" width="640" height="280"></canvas>
+</section>
+
+<section>
+<h2>4. 策略速查</h2>
+<table>
+<tr><th>格式</th><th>得標者付</th><th>最佳策略（U[0,1]）</th></tr>
+<tr><td>英式 English</td><td>約次高價值</td><td>出價到自己的價值為止</td></tr>
+<tr><td>第二價格 Vickrey</td><td>次高出價</td><td>誠實出價 = 價值（弱優勢策略）</td></tr>
+<tr><td>第一價格密封</td><td>自己的出價</td><td>壓價 b = v·(n−1)/n</td></tr>
+<tr><td>荷式 Dutch</td><td>接受時的時鐘價</td><td>時鐘降到 v·(n−1)/n 時接受（與第一價格等價）</td></tr>
+</table>
+<p class="mut">人越多，壓價幅度越小、賣家收益越高：n=2 時期望收益 1/3，n=5 時 2/3，n=10 時 9/11（價值上限為 1 時）。</p>
+<div class="row"><label>價值 v <input type="number" id="stratV" value="80" min="0"></label>
+<label>總人數 n <input type="number" id="stratN" value="5" min="2"></label>
+<button class="ghost" id="stratBtn">算最佳出價</button></div>
+<div id="stratOut"></div>
+</section>
+</main>
+<footer>
+<p><strong>免責聲明：</strong>本頁為經濟學教育用途的模擬工具，所有競標者價值、收益與利潤均為模型模擬資料（獨立私人價值、均勻分佈、風險中立等簡化假設），不代表任何真實拍賣、市場或標案結果；不構成投資、投標或財務建議。</p>
+</footer>
+<script>
+'use strict';
+function mulberry32(seed){var a=seed>>>0;return function(){a|=0;a=a+0x6D2B79F5|0;
+ var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function argmax(arr){var bi=0;for(var i=1;i<arr.length;i++)if(arr[i]>arr[bi])bi=i;return bi;}
+function sortedDesc(arr){return arr.slice().sort(function(a,b){return b-a;});}
+
+/* ---------- core auction mechanisms (values/bids in any unit) ---------- */
+// Vickrey: highest bid wins, pays second-highest bid (0 if alone). Ties: first max wins, pays tied amount.
+function vickreyAuction(bids){
+  if(!bids.length)throw new Error('no bids');
+  var w=argmax(bids),s=sortedDesc(bids);
+  return{winner:w,price:bids.length>1?s[1]:0,bids:bids.slice()};
+}
+function firstPriceAuction(bids){
+  if(!bids.length)throw new Error('no bids');
+  var w=argmax(bids);
+  return{winner:w,price:bids[w],bids:bids.slice()};
+}
+// Optimal symmetric bid, values ~ U[0, vmax]: b = v*(n-1)/n
+function optimalFirstPriceBid(value,n){if(n<2)return value;return value*(n-1)/n;}
+function expectedRevenue(n,vmax){vmax=vmax==null?1:vmax;return vmax*(n-1)/(n+1);}
+// English ascending: price rises by `increment` from 0; bidders drop when price exceeds value.
+// Winner = highest value; price = min(winner value, second value rounded up to next increment).
+function englishAuction(values,increment){
+  if(!values.length)throw new Error('no bidders');
+  increment=increment||0.01;
+  var w=argmax(values),s=sortedDesc(values);
+  var second=values.length>1?s[1]:0;
+  var price=values.length>1?Math.min(values[w],Math.ceil(second/increment)*increment):0;
+  // simulate the clock for the log / verification
+  var active=values.map(function(_,i){return i;}),rounds=0,p=0;
+  while(active.length>1){
+    p+=increment;rounds++;
+    var still=active.filter(function(i){return values[i]>=p-1e-12;});
+    if(still.length===0){p-=increment;break;}
+    active=still;
+    if(rounds>1000000)break;
+  }
+  return{winner:w,price:price,secondValue:second,rounds:rounds,clockPrice:p};
+}
+// Dutch descending clock: starts at startPrice, drops by step; first bidder whose
+// acceptance threshold >= clock price accepts. Winner = highest threshold.
+function dutchAuction(thresholds,startPrice,step){
+  if(!thresholds.length)throw new Error('no bidders');
+  step=step||0.01;
+  var price=startPrice,ticks=0;
+  while(price>0){
+    for(var i=0;i<thresholds.length;i++){
+      if(thresholds[i]>=price-1e-12){
+        return{winner:i,price:Math.max(0,price),ticks:ticks,accepted:true};
+      }
+    }
+    price-=step;ticks++;
+    if(ticks>1000000)break;
+  }
+  return{winner:-1,price:0,ticks:ticks,accepted:false};
+}
+
+/* ---------- experiments ---------- */
+function runExperiment(opts){
+  opts=opts||{};
+  var n=opts.n||5,trials=opts.trials||5000,vmax=opts.vmax||1;
+  var rng=opts.rng||mulberry32(opts.seed==null?987654321:opts.seed);
+  var formats=['english','dutch','first','vickrey'];
+  var sums={},sumsq={},hist={};
+  formats.forEach(function(f){sums[f]=0;sumsq[f]=0;hist[f]=new Array(10).fill(0);});
+  var step=vmax/200; // clock/increment granularity
+  for(var t=0;t<trials;t++){
+    var values=[];for(var i=0;i<n;i++)values.push(rng()*vmax);
+    var shaded=values.map(function(v){return optimalFirstPriceBid(v,n);});
+    var rev={
+      english:englishAuction(values,step).price,
+      vickrey:vickreyAuction(values).price,
+      first:firstPriceAuction(shaded).price,
+      dutch:dutchAuction(shaded,vmax,step).price
+    };
+    formats.forEach(function(f){
+      sums[f]+=rev[f];sumsq[f]+=rev[f]*rev[f];
+      var bin=Math.min(9,Math.floor(rev[f]/vmax*10));hist[f][bin]++;
+    });
+  }
+  var out={n:n,trials:trials,vmax:vmax,theory:expectedRevenue(n,vmax),formats:{}};
+  formats.forEach(function(f){
+    var mean=sums[f]/trials;
+    var sd=Math.sqrt(Math.max(0,sumsq[f]/trials-mean*mean));
+    out.formats[f]={mean:mean,sd:sd,se:sd/Math.sqrt(trials),histogram:hist[f]};
+  });
+  return out;
+}
+/* Winner's curse: common value V~U[40,100] (scaled), signals V+U[-noise,noise].
+   Naive bid = signal; shaded bid = signal - shading (approx E[V|win]).
+   First-price: winner pays own bid; profit = V - bid. */
+function simulateWinnersCurse(opts){
+  opts=opts||{};
+  var n=opts.n||6,trials=opts.trials||5000,noise=opts.noise==null?30:opts.noise;
+  var rng=opts.rng||mulberry32(opts.seed==null?13579:opts.seed);
+  // optimal-ish constant shading grows with n and noise; use noise*(n-1)/(n+1) heuristic cap
+  var shading=opts.shading==null?noise*(n-1)/(n+1):opts.shading;
+  var naiveProfit=0,shadedProfit=0,naiveLoss=0,overpay=0,winnerSignalBias=0;
+  var profits=[];
+  for(var t=0;t<trials;t++){
+    var V=40+rng()*60;
+    var signals=[];for(var i=0;i<n;i++)signals.push(V+(rng()*2-1)*noise);
+    var w=argmax(signals);
+    var pNaive=V-signals[w];
+    var pShaded=V-Math.max(0,signals[w]-shading);
+    naiveProfit+=pNaive;shadedProfit+=pShaded;
+    if(pNaive<0)naiveLoss++;
+    overpay+=signals[w]-V;winnerSignalBias+=signals[w]-V;
+    profits.push(pNaive);
+  }
+  profits.sort(function(a,b){return a-b;});
+  return{n:n,trials:trials,noise:noise,shading:shading,
+    naiveMeanProfit:naiveProfit/trials,shadedMeanProfit:shadedProfit/trials,
+    naiveLossRate:naiveLoss/trials,meanOverpay:overpay/trials,
+    medianNaiveProfit:profits[Math.floor(trials/2)]};
+}
+
+/* ---------- interactive round ---------- */
+var FMT={
+ english:{name:'英式拍賣',desc:'價格逐步上升，AI 在價格超過其價值時退出。你可以加價或退出；最後留下的人以當時價格得標（約等於次高價值）。'},
+ dutch:{name:'荷式拍賣',desc:'時鐘價格從 100 往下掉，第一個按下「接受」的人以當時價格得標。AI 會在價格降到其壓價門檻 v·(n−1)/n 時接受——等太久會被搶走！'},
+ first:{name:'第一價格密封拍賣',desc:'所有人同時密封出價，最高者得標並支付自己的出價。理性策略是壓價：b = v·(n−1)/n。'},
+ vickrey:{name:'第二價格（Vickrey）拍賣',desc:'最高出價者得標，但只付第二高出價。誠實出價（= 你的價值）是弱優勢策略。'}
+};
+var round=null,timer=null;
+function $(id){return document.getElementById(id);}
+function fmt(x){return x==null||!isFinite(x)?'—':Number(x).toFixed(1);}
+function logLine(s){var el=$('roundLog');el.innerHTML+='<div>'+s+'</div>';el.scrollTop=el.scrollHeight;}
+function newRound(){
+  stopClock();
+  var fmtKey=document.querySelector('#formatTabs .tab.on').dataset.fmt;
+  var aiCount=+$('aiRange').value;
+  var rng=mulberry32(Date.now()%2147483647);
+  round={format:fmtKey,myValue:Math.round(15+rng()*85),
+    aiValues:[],price:fmtKey==='dutch'?100:0,activeAI:[],done:false,myBid:null,leader:null};
+  for(var i=0;i<aiCount;i++){round.aiValues.push(Math.round(rng()*100));round.activeAI.push(true);}
+  $('myValue').textContent=round.myValue;
+  $('fmtDesc').textContent=FMT[fmtKey].desc;
+  $('roundLog').innerHTML='';$('roundResult').innerHTML='';
+  $('bidIn').value=fmtKey==='first'?Math.round(optimalFirstPriceBid(round.myValue,aiCount+1)):round.myValue;
+  $('bidHint').textContent=fmtKey==='first'
+    ?'提示：最佳壓價 ≈ '+fmt(optimalFirstPriceBid(round.myValue,aiCount+1))
+    :fmtKey==='vickrey'?'提示：誠實出價 = '+round.myValue:'';
+  $('bidLabel').firstChild.textContent=(fmtKey==='dutch'?'時鐘價格（自動下降）':'你的出價')+' ';
+  $('bidBtn').textContent=fmtKey==='dutch'?'✋ 接受這個價格！':fmtKey==='english'?'加價出價':'密封出價';
+  $('passBtn').textContent=fmtKey==='english'?'退出拍賣':'放棄本局';
+  $('roundState').textContent='進行中';
+  logLine('🔨 '+FMT[fmtKey].name+'開始：你 + '+aiCount+' 位 AI。你的價值 = <b>'+round.myValue+'</b>（AI 價值保密）');
+  if(fmtKey==='english')logLine('起標價 0。輸入你的出價（須高於目前價格），AI 會跟進到其價值為止。');
+  if(fmtKey==='dutch'){logLine('時鐘從 100 開始下降…');startClock();}
+  renderRound();
+}
+function renderRound(){
+  if(!round)return;
+  $('curPrice').textContent=round.format==='english'||round.format==='dutch'?fmt(round.price):'密封中';
+  if(round.format==='dutch')$('bidIn').value=Math.round(round.price);
+}
+function finishRound(winnerIsMe,price,note){
+  stopClock();round.done=true;$('roundState').textContent='已結束';
+  var aiBest=Math.max.apply(null,round.aiValues.concat([0]));
+  var profit=winnerIsMe?round.myValue-price:0;
+  $('roundResult').innerHTML='<div class="kpi" style="margin-top:10px">'+
+   '<div><span class="mut">結果</span><b>'+(winnerIsMe?'🎉 你得標！':'AI 得標')+'</b></div>'+
+   '<div><span class="mut">成交價</span><b>'+fmt(price)+'</b></div>'+
+   '<div><span class="mut">你的利潤</span><b class="'+(profit>=0?'up':'dn')+'">'+fmt(profit)+'</b></div>'+
+   '<div><span class="mut">AI 最高價值（揭曉）</span><b>'+aiBest+'</b></div></div>'+
+   (note?'<p class="mut">'+note+'</p>':'')+
+   '<p class="mut">AI 價值：'+round.aiValues.join('、')+'</p>';
+  logLine('🏁 結束：'+(winnerIsMe?'你':'AI')+'以 '+fmt(price)+' 得標。');
+}
+function englishBid(){
+  var bid=parseFloat($('bidIn').value);
+  if(!(bid>round.price)){$('bidHint').textContent='⚠️ 出價須高於目前價格 '+fmt(round.price);return;}
+  // AI with value > bid counter at min(their value, bid+increment-ish)
+  var contenders=round.aiValues.filter(function(v){return v>bid;});
+  if(!contenders.length){round.price=bid;renderRound();
+    finishRound(true,bid,'所有 AI 的價值都低於你的出價。');return;}
+  var aiTop=Math.max.apply(null,contenders);
+  round.price=Math.min(aiTop,bid+Math.max(1,Math.round((aiTop-bid)/2)));
+  if(round.price<=bid)round.price=bid+1;
+  logLine('你出價 '+fmt(bid)+' → AI 跟進，價格升至 <b>'+fmt(round.price)+'</b>（剩 '+contenders.length+' 位 AI 還在場上）');
+  $('bidIn').value=Math.min(round.myValue,Math.round(round.price)+1);
+  renderRound();
+  if(round.price>=round.myValue)logLine('⚠️ 價格已達/超過你的價值 '+round.myValue+'，再加價得標也會虧損，理性選擇是退出。');
+}
+function englishPass(){
+  finishRound(false,round.price,'你退出後，最高價值的 AI 以約次高價值得標。');
+}
+function sealedBid(){
+  var bid=parseFloat($('bidIn').value);
+  if(!(bid>=0)){$('bidHint').textContent='⚠️ 請輸入有效出價';return;}
+  var n=round.aiValues.length+1;
+  var aiBids=round.format==='vickrey'?round.aiValues.slice()
+    :round.aiValues.map(function(v){return optimalFirstPriceBid(v,n);});
+  logLine('你密封出價 '+fmt(bid)+'，AI 出價揭曉：'+aiBids.map(fmt).join('、'));
+  var all=[bid].concat(aiBids);
+  var res=round.format==='vickrey'?vickreyAuction(all):firstPriceAuction(all);
+  finishRound(res.winner===0,res.price,
+    round.format==='vickrey'?'Vickrey：得標者只付第二高出價，所以誠實出價不會吃虧。'
+    :'第一價格：得標者付自己的出價，壓價是在「得標機率」與「利潤」間取捨。');
+}
+function startClock(){
+  stopClock();
+  timer=setInterval(function(){
+    if(!round||round.done){stopClock();return;}
+    round.price=Math.max(0,round.price-1);
+    renderRound();
+    var n=round.aiValues.length+1;
+    for(var i=0;i<round.aiValues.length;i++){
+      var threshold=optimalFirstPriceBid(round.aiValues[i],n);
+      if(threshold>=round.price){
+        finishRound(false,round.price,'AI #'+(i+1)+' 在時鐘降到 '+fmt(round.price)+' 時接受（其價值 '+round.aiValues[i]+'，壓價門檻 '+fmt(threshold)+'）。');
+        return;
+      }
+    }
+    if(round.price<=0)finishRound(true,0,'時鐘降到 0 仍無人接受，你免費得標（極罕見）。');
+  },160);
+}
+function stopClock(){if(timer){clearInterval(timer);timer=null;}}
+function dutchAccept(){
+  finishRound(true,round.price,'你在時鐘 '+fmt(round.price)+' 時接受。你的價值 '+round.myValue+'，利潤 = 價值 − 價格。');
+}
+
+/* ---------- charts ---------- */
+function ctxOf(id){var cv=$(id);try{return cv&&cv.getContext?cv.getContext('2d'):null;}catch(e){return null;}}
+var FMT_LABEL={english:'英式',dutch:'荷式',first:'第一價格',vickrey:'第二價格'};
+var FMT_COLOR={english:'#4fc38a',dutch:'#6aa8e8',first:'#e8b44a',vickrey:'#e06c5a'};
+function drawRevenue(exp){
+  var cv=$('revCanvas'),ctx=ctxOf('revCanvas');if(!ctx)return;
+  var W=cv.width,H=cv.height;ctx.clearRect(0,0,W,H);
+  var keys=['english','dutch','first','vickrey'];
+  var maxBin=1;
+  keys.forEach(function(k){exp.formats[k].histogram.forEach(function(c){maxBin=Math.max(maxBin,c);});});
+  var plotW=W-70,plotH=H-70;
+  // grouped histogram bars
+  for(var bin=0;bin<10;bin++){
+    keys.forEach(function(k,j){
+      var c=exp.formats[k].histogram[bin];
+      var bw=plotW/10/4-2,x=50+bin*(plotW/10)+j*(plotW/10/4);
+      var h=c/maxBin*plotH;
+      ctx.fillStyle=FMT_COLOR[k];ctx.globalAlpha=0.85;
+      ctx.fillRect(x,H-40-h,bw,h);ctx.globalAlpha=1;
+    });
+    ctx.fillStyle='#bda98c';ctx.font='12px sans-serif';ctx.textAlign='center';
+    ctx.fillText((bin/10).toFixed(1),50+bin*(plotW/10)+plotW/20,H-22);
+  }
+  // theory mean line
+  var tx=50+exp.theory/exp.vmax*plotW;
+  ctx.strokeStyle='#fff';ctx.setLineDash([6,4]);
+  ctx.beginPath();ctx.moveTo(tx,16);ctx.lineTo(tx,H-40);ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle='#fff';ctx.textAlign='left';
+  ctx.fillText('理論期望收益 '+exp.theory.toFixed(3),Math.min(tx+6,W-170),28);
+  ctx.fillText('成交價（價值上限 = '+exp.vmax+'）',50,H-4);
+  keys.forEach(function(k,j){
+    ctx.fillStyle=FMT_COLOR[k];ctx.fillRect(50+j*110,2,14,10);
+    ctx.fillStyle='#f3ead9';ctx.fillText(FMT_LABEL[k],68+j*110,12);
+  });
+}
+function drawWC(wc){
+  var cv=$('wcCanvas'),ctx=ctxOf('wcCanvas');if(!ctx)return;
+  var W=cv.width,H=cv.height;ctx.clearRect(0,0,W,H);
+  var vals=[{label:'天真出價\n(=訊號)',v:wc.naiveMeanProfit,c:'#e06c5a'},
+            {label:'壓價出價\n(訊號−'+wc.shading.toFixed(0)+')',v:wc.shadedMeanProfit,c:'#4fc38a'}];
+  var maxAbs=Math.max(10,Math.abs(vals[0].v),Math.abs(vals[1].v))*1.25;
+  var zeroY=H/2;
+  ctx.strokeStyle='#453828';ctx.beginPath();ctx.moveTo(40,zeroY);ctx.lineTo(W-20,zeroY);ctx.stroke();
+  ctx.font='14px sans-serif';ctx.textAlign='center';
+  vals.forEach(function(d,i){
+    var bw=130,x=W/2+(i===0?-bw-40:40);
+    var h=d.v/maxAbs*(H/2-46);
+    ctx.fillStyle=d.c;
+    ctx.fillRect(x,h>=0?zeroY-h:zeroY,bw,Math.max(2,Math.abs(h)));
+    ctx.fillStyle='#f3ead9';
+    ctx.fillText(d.v.toFixed(1),x+bw/2,h>=0?zeroY-h-8:zeroY+Math.abs(h)+20);
+    d.label.split('\n').forEach(function(line,j){ctx.fillText(line,x+bw/2,H-34+j*18);});
+  });
+  ctx.fillStyle='#bda98c';ctx.fillText('得標者平均利潤',W/2,20);
+}
+
+/* ---------- wiring ---------- */
+function runExperimentUI(){
+  var n=Math.max(2,parseInt($('expN').value,10)||5);
+  var trials=+$('expTrials').value;
+  var exp=runExperiment({n:n,trials:trials,seed:Date.now()%2147483647});
+  var rows=['english','dutch','first','vickrey'].map(function(k){
+    var f=exp.formats[k];
+    return '<tr><td><span style="color:'+FMT_COLOR[k]+'">■</span> '+FMT_LABEL[k]+
+     '</td><td><b>'+f.mean.toFixed(4)+'</b></td><td>±'+(1.96*f.se).toFixed(4)+
+     '</td><td>'+f.sd.toFixed(3)+'</td><td>'+((f.mean-exp.theory)>=0?'+':'')+(f.mean-exp.theory).toFixed(4)+'</td></tr>';
+  }).join('');
+  $('expOut').innerHTML='<p>理論期望收益 (n−1)/(n+1) = <b class="big" style="font-size:1.5rem">'+
+   exp.theory.toFixed(4)+'</b>（n='+n+'，每格式 '+trials.toLocaleString()+' 場，價值 U[0,1]）</p>'+
+   '<table><tr><th>格式</th><th>平均收益</th><th>95% 信賴區間半寬</th><th>標準差</th><th>與理論差</th></tr>'+rows+'</table>'+
+   '<p class="mut">四種格式的平均收益都落在理論值附近 → 收益等價定理成立（荷式/英式有時鐘步距造成的微小偏差）。注意標準差不同：賣家風險偏好會影響格式選擇。</p>';
+  drawRevenue(exp);
+  return exp;
+}
+function runWCUI(){
+  var n=Math.max(2,parseInt($('wcN').value,10)||6);
+  var noise=Math.max(1,parseFloat($('wcNoise').value)||30);
+  var wc=simulateWinnersCurse({n:n,trials:5000,noise:noise,seed:Date.now()%2147483647});
+  $('wcOut').innerHTML='<table>'+
+   '<tr><td>天真出價（= 訊號）平均利潤</td><td class="dn"><b>'+wc.naiveMeanProfit.toFixed(1)+'</b></td></tr>'+
+   '<tr><td>天真得標者虧損機率</td><td>'+(wc.naiveLossRate*100).toFixed(1)+'%</td></tr>'+
+   '<tr><td>得標者平均高估幅度</td><td>+'+wc.meanOverpay.toFixed(1)+'</td></tr>'+
+   '<tr><td>壓價 '+wc.shading.toFixed(0)+' 後平均利潤</td><td class="up"><b>'+wc.shadedMeanProfit.toFixed(1)+'</b></td></tr></table>'+
+   '<p class="mut">人數越多、噪聲越大，贏家詛咒越嚴重：得標本身就是「你可能估太高」的壞消息，必須把這點算進出價。</p>';
+  drawWC(wc);
+  return wc;
+}
+function init(){
+  Array.prototype.forEach.call(document.querySelectorAll('#formatTabs .tab'),function(b){
+    b.addEventListener('click',function(){
+      Array.prototype.forEach.call(document.querySelectorAll('#formatTabs .tab'),
+        function(x){x.classList.remove('on');});
+      b.classList.add('on');newRound();
+    });
+  });
+  $('aiRange').addEventListener('input',function(){$('aiVal').textContent=this.value;});
+  $('newRoundBtn').addEventListener('click',newRound);
+  $('bidBtn').addEventListener('click',function(){
+    if(!round||round.done)return;
+    if(round.format==='english')englishBid();
+    else if(round.format==='dutch')dutchAccept();
+    else sealedBid();
+  });
+  $('passBtn').addEventListener('click',function(){
+    if(!round||round.done)return;
+    if(round.format==='english')englishPass();
+    else finishRound(false,round.format==='dutch'?round.price:Math.max.apply(null,round.aiValues.concat([0])),'你放棄本局。');
+  });
+  $('expBtn').addEventListener('click',runExperimentUI);
+  $('wcBtn').addEventListener('click',runWCUI);
+  $('stratBtn').addEventListener('click',function(){
+    var v=parseFloat($('stratV').value)||0,n=Math.max(2,parseInt($('stratN').value,10)||2);
+    $('stratOut').innerHTML='<p>價值 '+v+'、共 '+n+' 人：第一價格/荷式最佳出價 = <b>'+fmt(optimalFirstPriceBid(v,n))+
+     '</b>（壓價 '+(100/n).toFixed(0)+'%）；英式/第二價格誠實出價 = <b>'+v+'</b>。賣家期望收益（價值上限 100）= '+fmt(expectedRevenue(n,100))+'。</p>';
+  });
+  newRound();
+}
+window.__app={
+  vickreyAuction:vickreyAuction,firstPriceAuction:firstPriceAuction,
+  englishAuction:englishAuction,dutchAuction:dutchAuction,
+  optimalFirstPriceBid:optimalFirstPriceBid,expectedRevenue:expectedRevenue,
+  runExperiment:runExperiment,simulateWinnersCurse:simulateWinnersCurse,
+  mulberry32:mulberry32,newRound:newRound,
+  get round(){return round;}
+};
+init();
+</script>
+</body>
+</html>
+</atem:parameter>
+</atem:invoke>
+</atem:function_calls>
